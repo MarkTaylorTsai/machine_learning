@@ -1,5 +1,9 @@
 # Amazon Review Sentiment Classifier
 
+[![CI](https://github.com/MarkTaylorTsai/machine_learning/actions/workflows/ci.yml/badge.svg)](https://github.com/MarkTaylorTsai/machine_learning/actions/workflows/ci.yml)
+![Python 3.10–3.11](https://img.shields.io/badge/python-3.10%E2%80%933.11-blue)
+![TensorFlow 2.15](https://img.shields.io/badge/TensorFlow-2.15-orange)
+
 A small TensorFlow/Keras model that predicts whether a product review is
 **positive** or **negative**. It is trained on a sample of the
 [Amazon Reviews for sentiment analysis](https://www.kaggle.com/datasets/bittlingmayer/amazonreviews)
@@ -12,6 +16,13 @@ dataset in fastText format.
   interactive prompt, and prints the probability that each one is positive
 - A trained model (`trained_model.h5`) and tokenizer (`tokenizer.pickle`) are
   included, so prediction works without training first
+- Training and prediction pad sequences the same way, with shared helpers in
+  `common.py` that do not need TensorFlow, so the test suite runs anywhere
+
+## Tech stack
+
+- Python 3.10-3.11, TensorFlow 2.15 / Keras 2, NumPy 1.x, scikit-learn (stratified split)
+- pytest, ruff (lint + format), mypy `--strict`, GitHub Actions
 
 ## Model
 
@@ -28,7 +39,7 @@ testing, with early stopping on validation loss.
 
 ## Setup
 
-Python 3.9-3.11 (TensorFlow 2.15 does not support newer versions).
+Python 3.10 or 3.11 (TensorFlow 2.15 does not support newer versions).
 
 ```sh
 python -m venv .venv
@@ -83,23 +94,57 @@ __label__1 Batteries died within a year ...
 `__label__1` is negative (1-2 stars) and `__label__2` is positive (4-5 stars).
 The bundled `train.ft.txt` holds 6,459 reviews (3,322 positive, 3,137 negative).
 
-## Tests
-
-The tests cover data loading and helpers and do not need TensorFlow:
+## Development
 
 ```sh
-python -m unittest -v
+python -m pip install --upgrade pip
+python -m pip install --group dev   # ruff, mypy, pytest; no TensorFlow needed
+make check                          # lint, format check, mypy --strict, tests
 ```
+
+| Command | What it does |
+| --- | --- |
+| `make check` | Everything CI runs: ruff lint + format check, mypy `--strict`, pytest |
+| `make test` | Run the tests |
+| `make cov` | Run the tests with a coverage report |
+| `make format` | Apply ruff fixes and formatting |
+| `make install` | Install the runtime dependencies (TensorFlow) from `requirements.txt` |
+| `make train` / `make predict` | Run `train.py` / `predict.py` with default settings |
+
+## Tests
+
+The tests cover data loading, text cleaning, padding, metrics, the command-line
+options of both scripts, and prediction with stand-ins for the Keras model and
+tokenizer. They do not need TensorFlow. Two tests are marked
+`@pytest.mark.tensorflow` (loading the bundled model, and a one-epoch training
+run); they run when TensorFlow is installed and are skipped otherwise.
+
+```sh
+python -m pytest
+```
+
+CI (GitHub Actions) runs lint, type-checking and the tests on Python 3.10 and
+3.11 without installing TensorFlow, to keep it fast. Dependabot checks pip and
+GitHub Actions updates weekly, and ignores TensorFlow 2.16+ and NumPy 2, which
+the bundled model cannot use.
+
+This project is a pair of command-line scripts, so there is no Dockerfile or
+deployment step.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## Project structure
 
 ```
-common.py          Data loading, text cleaning, saved settings (no TensorFlow)
+common.py          Data loading, text cleaning, padding, metrics, saved settings (no TensorFlow)
 train.py           Training script
 predict.py         Prediction script
-tests/             unittest tests for common.py
+tests/             pytest tests (TensorFlow-free, plus two that need TensorFlow)
 train.ft.txt       Training data sample (fastText format)
 trained_model.h5   Trained model (Keras 2 / TensorFlow 2.15)
 tokenizer.pickle   Tokenizer for the bundled model
-requirements.txt   Python dependencies
+requirements.txt   Runtime dependencies (pinned for TensorFlow 2.15)
+pyproject.toml     Project metadata, dev tools (dependency group) and tool settings
+Makefile           Shortcuts for checks, training and prediction
+.github/           CI workflow, Dependabot, issue and PR templates
 ```
