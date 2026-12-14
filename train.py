@@ -11,16 +11,23 @@ embedding + dense network, prints test-set metrics and saves:
 Example:
     python train.py --data train.ft.txt --epochs 10
 """
+
+from __future__ import annotations
+
 import argparse
 import random
 import sys
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from common import (
     DEFAULT_MAX_LEN,
     DEFAULT_VOCAB_SIZE,
     OOV_TOKEN,
+    confusion_counts,
     load_data,
+    pad_sequences,
     save_meta,
 )
 
@@ -28,7 +35,7 @@ from common import (
 HERE = Path(__file__).resolve().parent
 
 
-def parse_args(argv=None):
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", type=Path, default=HERE / "train.ft.txt", help="training data file")
     parser.add_argument("--model", type=Path, default=HERE / "trained_model.h5", help="where to save the model")
@@ -45,12 +52,17 @@ def parse_args(argv=None):
     args = parser.parse_args(argv)
     if not 0 < args.test_size < 1:
         parser.error("--test-size must be between 0 and 1")
+    for name in ("epochs", "batch_size", "vocab_size", "max_len", "embedding_dim"):
+        if getattr(args, name) < 1:
+            parser.error(f"--{name.replace('_', '-')} must be at least 1")
+    if args.patience < 0:
+        parser.error("--patience must not be negative")
     if not args.data.is_file():
         parser.error(f"data file not found: {args.data}")
     return args
 
 
-def build_model(vocab_size, max_len, embedding_dim):
+def build_model(vocab_size: int, max_len: int, embedding_dim: int) -> Any:
     from tensorflow import keras
 
     model = keras.Sequential(
@@ -69,7 +81,7 @@ def build_model(vocab_size, max_len, embedding_dim):
     return model
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
 
     # Imported here so `python train.py --help` works without TensorFlow.
@@ -93,16 +105,11 @@ def main(argv=None):
     tokenizer = keras.preprocessing.text.Tokenizer(num_words=args.vocab_size, oov_token=OOV_TOKEN)
     tokenizer.fit_on_texts(x_train_text)
 
-    def to_padded(batch):
-        sequences = tokenizer.texts_to_sequences(batch)
-        return keras.utils.pad_sequences(sequences, padding="post", truncating="post", maxlen=args.max_len)
-
-    x_train, x_test = to_padded(x_train_text), to_padded(x_test_text)
+    x_train = pad_sequences(tokenizer.texts_to_sequences(x_train_text), args.max_len)
+    x_test = pad_sequences(tokenizer.texts_to_sequences(x_test_text), args.max_len)
 
     model = build_model(args.vocab_size, args.max_len, args.embedding_dim)
-    early_stop = keras.callbacks.EarlyStopping(
-        monitor="val_loss", patience=args.patience, restore_best_weights=True
-    )
+    early_stop = keras.callbacks.EarlyStopping(monitor="val_loss", patience=args.patience, restore_best_weights=True)
     model.fit(
         x_train,
         y_train,
@@ -115,12 +122,9 @@ def main(argv=None):
 
     loss, accuracy = model.evaluate(x_test, y_test, verbose=0)
     predicted = (model.predict(x_test, verbose=0).ravel() >= 0.5).astype(int)
-    tp = int(((predicted == 1) & (y_test == 1)).sum())
-    tn = int(((predicted == 0) & (y_test == 0)).sum())
-    fp = int(((predicted == 1) & (y_test == 0)).sum())
-    fn = int(((predicted == 0) & (y_test == 1)).sum())
+    counts = confusion_counts(predicted.tolist(), y_test.tolist())
     print(f"Test accuracy: {accuracy:.4f}  loss: {loss:.4f}")
-    print(f"Confusion matrix: TP={tp} FP={fp} TN={tn} FN={fn}")
+    print("Confusion matrix: TP={tp} FP={fp} TN={tn} FN={fn}".format(**counts))
 
     for path in (args.model, args.tokenizer, args.meta):
         path.parent.mkdir(parents=True, exist_ok=True)
