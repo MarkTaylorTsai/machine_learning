@@ -16,3 +16,11 @@ logs/
 *.ft.txt
 !train.ft.txt
 *.bz2
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
