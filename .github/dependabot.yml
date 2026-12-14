@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      # The bundled model and tokenizer need Keras 2 (TensorFlow < 2.16) and NumPy 1.x.
+      - dependency-name: tensorflow
+        versions: [">=2.16"]
+      - dependency-name: numpy
+        versions: [">=2"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
