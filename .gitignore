@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Training outputs. The bundled trained_model.h5 and tokenizer.pickle are
+# tracked; new runs write these files, ignore them unless you mean to commit.
+tokenizer.json
+model_meta.json
+*.keras
+checkpoints/
+logs/
+
+# Large datasets other than the bundled sample
+*.ft.txt
+!train.ft.txt
+*.bz2
